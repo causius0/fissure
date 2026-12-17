@@ -9,7 +9,7 @@ import numpy as np
 import scipy.sparse as sp
 from numba import njit
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import LinearOperator, eigsh
+from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigsh
 from scipy.stats import binom
 
 
@@ -209,7 +209,7 @@ def schaefer_strimmer_fisher_axis(X_a: np.ndarray, X_b: np.ndarray) -> Optional[
     pos_v = var[var > 0.0]
     if len(pos_v) == 0:
         return (diff / norm_d).astype(np.float64)
-    v_floor = float(np.min(pos_v)) * 1e-6
+    v_floor = float(np.median(pos_v)) * 1e-6
     sd = np.sqrt(np.maximum(var, v_floor))
     Z = R / sd[None, :]
     diff_std = diff / sd
@@ -308,16 +308,20 @@ def fiedler_central_tube_arclength(
         _, evecs = np.linalg.eigh(A_sym.toarray())
         phi_lcc = d_is * evecs[:, -2]
     else:
-        # Exact analytical deflation of trivial eigenvector u1 = sqrt(deg)/||sqrt(deg)||
+        # Exact analytical deflation and -u1 u1^T shift of trivial eigenvector u1 = sqrt(deg)/||sqrt(deg)||
         u1 = np.sqrt(np.maximum(deg, 0.0))
         nu1 = float(np.linalg.norm(u1))
-        if nu1 > 1e-15:
-            u1 /= nu1
+        if nu1 <= 1e-15:
+            z1 = X1_sub.astype(np.float64) @ w_axis
+            z2 = X2_sub.astype(np.float64) @ w_axis
+            return z1[:na1], z1[na1:], z2
+        u1 /= nu1
 
         def mv(v: np.ndarray) -> np.ndarray:
-            v_orth = v - u1 * float(np.dot(u1, v))
-            av = A_sym @ v_orth
-            return av - u1 * float(np.dot(u1, av))
+            dot_uv = float(np.dot(u1, v))
+            v_orth = v - u1 * dot_uv
+            av = (A_sym @ v_orth) + v_orth
+            return av - u1 * (float(np.dot(u1, av)) + dot_uv)
 
         op = LinearOperator((n_lcc, n_lcc), matvec=mv, dtype=np.float64)
         v0 = _deterministic_v0(n_lcc)
@@ -325,8 +329,22 @@ def fiedler_central_tube_arclength(
         nv0 = float(np.linalg.norm(v0))
         if nv0 > 1e-12:
             v0 /= nv0
-        _, evecs = eigsh(op, k=1, which="LA", v0=v0, tol=1e-6, maxiter=2000)
-        phi_lcc = d_is * evecs[:, 0]
+        try:
+            _, evecs = eigsh(op, k=1, which="LA", v0=v0, tol=1e-6, maxiter=2000)
+            evec = evecs[:, 0]
+        except ArpackNoConvergence as exc:
+            if exc.eigenvectors is not None and exc.eigenvectors.shape[1] >= 1:
+                evec = exc.eigenvectors[:, 0]
+            else:
+                try:
+                    _, evecs = eigsh(op, k=1, which="LA", v0=v0, tol=1e-3, maxiter=4000)
+                    evec = evecs[:, 0]
+                except ArpackNoConvergence:
+                    z1 = X1_sub.astype(np.float64) @ w_axis
+                    z2 = X2_sub.astype(np.float64) @ w_axis
+                    return z1[:na1], z1[na1:], z2
+        evec = evec - u1 * float(np.dot(u1, evec))
+        phi_lcc = d_is * evec
 
     if n_lcc == m1:
         phi = phi_lcc

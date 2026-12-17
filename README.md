@@ -4,6 +4,8 @@
 
 **Zero-Tuning Multiscale Statistical-Flow Hierarchical Clustering for Single-Cell and High-Dimensional Data**
 
+> **Preprint vs. v0.4.x Note:** The linked [v0.1.0 preprint](paper/FISSURE.pdf) describes the original v0.1.0 architecture (Phase A/B Markov-flow contraction, Key 2 Cheeger rare-population certification, and Stage 2 Fiedler/Marchenko-Pastur refinement). Starting in v0.4.0, those multi-tier heuristics were removed in favor of the unified reciprocal-best-neighbor flow tree and held-out 3-interval binomial valley test along the Fisher discriminant and central-tube Fiedler arc-length coordinate documented below.
+
 https://github.com/user-attachments/assets/eb591444-1c54-4f03-8ede-07876bb745b8
 
 *FISSURE v0.1.0 — Twenty-five in a crowd (4:49 explainer; [full 1080p60 master MP4](https://github.com/openevidence/fissure/releases/download/v0.4.1/FISSURE_explainer_1080p60.mp4)).*
